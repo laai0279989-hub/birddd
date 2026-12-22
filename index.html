@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>肥鳥你在哪 &lt;3</title>
+  <!-- Leaflet 地圖套件 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=DM+Sans:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 背景漂浮色塊（黏土風格的環境光） -->
+  <div class="blobs" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  </div>
+
+  <!-- 手機版：左上角的選單按鈕 -->
+  <button id="btnMenu" class="menu-toggle" aria-label="打開選單"><i data-icon="menu"></i></button>
+  <div id="sidebarMask" class="sidebar-mask"></div>
+
+  <div class="app">
+    <!-- =========== 左側選單 =========== -->
+    <nav id="sidebar" class="sidebar">
+      <div class="brand">
+        <span class="brand-orb"><i data-icon="feather"></i></span>
+        <div>
+          <p class="brand-kicker">FAT BIRD HUNT</p>
+          <p class="brand-name">肥鳥你在哪 &lt;3</p>
+        </div>
+      </div>
+
+      <ul class="nav">
+        <li><button class="nav-item active" data-page="nearby"><i data-icon="pin"></i> 附近推薦</button></li>
+        <li><button class="nav-item" data-page="identify"><i data-icon="camera"></i> 這是什麼鳥</button></li>
+        <li><button class="nav-item" data-page="dex"><i data-icon="book"></i> 我的圖鑑</button></li>
+        <li><button class="nav-item" data-page="map"><i data-icon="map"></i> 地圖</button></li>
+        <li><button class="nav-item" data-page="dj"><i data-icon="music"></i> 鳥鳥 DJ</button></li>
+      </ul>
+
+      <!-- 小小的圖鑑進度 -->
+      <div class="side-progress">
+        <p>圖鑑收集 <strong id="sideDexCount">0 / 0</strong></p>
+        <div class="bar"><span id="sideDexBar"></span></div>
+      </div>
+    </nav>
+
+    <!-- =========== 右側內容 =========== -->
+    <div class="content">
+
+      <!-- 頁面 1：附近推薦 -->
+      <section class="page active" id="page-nearby">
+        <header>
+          <p class="kicker">NEARBY · 附近推薦</p>
+          <h1>肥鳥你在哪 &lt;3</h1>
+          <p class="sub">像找餐廳一樣找鳥：定位後推薦你附近最容易看到的鳥，告訴你去哪、什麼時候去</p>
+          <div class="hero-bird" id="heroBird" title="戳我"></div>
+        </header>
+
+        <section class="controls">
+          <div class="row">
+            <button id="btnLocate" class="primary"><i data-icon="pin"></i> 用我現在的位置</button>
+            <span class="or">或</span>
+            <select id="selCity">
+              <option value="">選一個城市…</option>
+              <option value="25.0375,121.5637">台北市</option>
+              <option value="25.0120,121.4650">新北市（板橋）</option>
+              <option value="24.9936,121.3010">桃園市</option>
+              <option value="24.8138,120.9675">新竹市</option>
+              <option value="24.1477,120.6736">台中市</option>
+              <option value="23.4801,120.4491">嘉義市</option>
+              <option value="22.9999,120.2270">台南市</option>
+              <option value="22.6273,120.3014">高雄市</option>
+              <option value="24.7021,121.7378">宜蘭縣</option>
+              <option value="23.9871,121.6015">花蓮市</option>
+              <option value="22.7583,121.1444">台東市</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <label>範圍
+              <select id="selRadius">
+                <option value="1">1 公里</option>
+                <option value="3" selected>3 公里</option>
+                <option value="10">10 公里</option>
+              </select>
+            </label>
+            <label>時間
+              <select id="selDays">
+                <option value="7">最近 7 天</option>
+                <option value="30" selected>最近 30 天</option>
+                <option value="365">最近一年</option>
+              </select>
+            </label>
+            <label>排序
+              <select id="selSort">
+                <option value="score" selected>最推薦</option>
+                <option value="distance">離我最近</option>
+                <option value="recent">最近出現</option>
+              </select>
+            </label>
+          </div>
+
+          <p id="status" class="status">先選位置，就會開始搜尋。</p>
+        </section>
+
+        <!-- 地圖平常放這裡；切到「地圖」頁時會被搬過去放大 -->
+        <div id="mapSlot"><div id="map"></div></div>
+
+        <h2><i data-icon="feather"></i> 為你推薦的鳥 <small id="nowSlot"></small></h2>
+        <div id="speciesList" class="grid"></div>
+      </section>
+
+      <!-- 頁面 2：這是什麼鳥 -->
+      <section class="page" id="page-identify">
+        <header>
+          <p class="kicker">IDENTIFY · 拍照辨識</p>
+          <h1>這是什麼鳥？</h1>
+          <p class="sub">在路上拍到鳥卻叫不出名字？上傳照片，AI 會幫你辨識，再告訴你牠在你附近常不常出現。</p>
+        </header>
+        <section class="identify">
+          <div class="row">
+            <input type="file" id="photoInput" accept="image/*">
+            <button id="btnIdentify" class="primary" disabled><i data-icon="search"></i> 幫我辨識</button>
+          </div>
+          <div class="identify-box">
+            <img id="photoPreview" alt="" hidden>
+            <div id="identifyResult"></div>
+          </div>
+        </section>
+      </section>
+
+      <!-- 頁面 3：我的圖鑑 -->
+      <section class="page" id="page-dex">
+        <header>
+          <p class="kicker">POKEDEX · 我的圖鑑</p>
+          <h1>我的鳥類圖鑑</h1>
+          <p class="sub">收集你附近最常見的鳥！在鳥卡上按「我看到了」，或拍照辨識成功，就會收進圖鑑。</p>
+        </header>
+
+        <section class="dex-summary">
+          <div class="dex-count">
+            <span id="dexCollected" class="dex-big">0</span>
+            <span class="dex-total">/ <span id="dexTotal">0</span> 種</span>
+          </div>
+          <div class="bar big"><span id="dexBar"></span></div>
+          <div id="badgeList" class="badges"></div>
+        </section>
+
+        <h2><i data-icon="book"></i> 附近常見的鳥</h2>
+        <div id="dexGrid" class="grid"></div>
+
+        <div id="dexExtraWrap" hidden>
+          <h2><i data-icon="star"></i> 額外收集 <small>不在附近常見名單裡的稀客</small></h2>
+          <div id="dexExtra" class="grid"></div>
+        </div>
+      </section>
+
+      <!-- 頁面 4：地圖 -->
+      <section class="page" id="page-map">
+        <header>
+          <p class="kicker">MAP · 觀察地圖</p>
+          <h1>附近的鳥都在哪？</h1>
+          <p class="sub">每個標記都是一筆觀察紀錄，點一下可以看照片和日期。要換位置請回到「附近推薦」。</p>
+        </header>
+        <div id="mapFull"></div>
+      </section>
+
+      <!-- 頁面 5：鳥鳥 DJ -->
+      <section class="page" id="page-dj">
+        <header>
+          <p class="kicker">BIRD DJ · 鳥叫打碟台</p>
+          <h1>鳥鳥 DJ</h1>
+          <p class="sub">只有收集進圖鑑的鳥才能上台！點打擊墊（或按鍵盤 1~9）播叫聲，在節奏格裡排好拍子，按播放就會一直循環。</p>
+          <div class="hero-bird" id="djHero" title="戳我"></div>
+        </header>
+
+        <div id="djEmpty" class="dj-empty" hidden>
+          你的圖鑑還是空的，DJ 台沒有樂手。先去「附近推薦」按「我看到了」，或拍照辨識收集幾隻鳥吧！
+        </div>
+
+        <div id="djDeck" hidden>
+          <section class="controls dj-panel">
+            <h2><i data-icon="music"></i> 打擊墊</h2>
+            <div id="djPads" class="dj-pads"></div>
+          </section>
+
+          <section class="controls dj-panel">
+            <div class="dj-toolbar">
+              <button id="djPlay" class="primary"></button>
+              <label><i data-icon="clock"></i> 速度 BPM
+                <input type="range" id="djBpm" min="60" max="180" value="100"><b id="djBpmLabel">100</b>
+              </label>
+              <label><i data-icon="gauge"></i> 音高
+                <input type="range" id="djPitch" min="0.5" max="2" step="0.05" value="1"><b id="djPitchLabel">1.00x</b>
+              </label>
+            </div>
+            <div id="djSeq" class="dj-seq"></div>
+          </section>
+          <p id="djCredits" class="dj-credits"></p>
+        </div>
+      </section>
+
+      <footer>
+        資料來源：<a href="https://www.inaturalist.org/" target="_blank">iNaturalist</a> 公民科學觀察紀錄（CC 授權）｜地圖：OpenStreetMap
+      </footer>
+    </div>
+  </div>
+
+  <!-- 獲得徽章時跳出的提示 -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+  <script src="dex.js"></script>
+  <script src="photo.js"></script>
+  <script src="idle.js"></script>
+  <script src="dj.js"></script>
+</body>
+</html>
