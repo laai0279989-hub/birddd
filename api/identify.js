@@ -4,7 +4,9 @@
 // 金鑰放在 Vercel 的環境變數 GEMINI_API_KEY，不會出現在網頁原始碼裡
 // =============================================
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+// 依序嘗試的模型：某個模型太忙（503）或額度用完（429）時，自動換下一個
+const MODELS = [process.env.GEMINI_MODEL, "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+  .filter((m, i, all) => m && all.indexOf(m) === i);
 
 const PROMPT = `你是台灣的賞鳥專家。請辨識這張照片裡的鳥，只回傳 JSON，格式如下：
 {
@@ -31,29 +33,34 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": process.env.GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: PROMPT },
-              { inline_data: { mime_type: mimeType || "image/jpeg", data: image } },
-            ],
-          }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      }
-    );
+    let geminiRes, data;
+    for (const model of MODELS) {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": process.env.GEMINI_API_KEY,
+          },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: PROMPT },
+                { inline_data: { mime_type: mimeType || "image/jpeg", data: image } },
+              ],
+            }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+        }
+      );
+      data = await geminiRes.json();
+      if (geminiRes.ok) break;
+      console.error(model, geminiRes.status, data.error?.message);
+      if (![429, 500, 503, 404].includes(geminiRes.status)) break; // 其他錯誤（例如金鑰錯）換模型也沒用
+    }
 
-    const data = await geminiRes.json();
     if (!geminiRes.ok) {
-      console.error(data);
       return res.status(502).json({ error: "Gemini 回應錯誤：" + (data.error?.message || geminiRes.status) });
     }
 
